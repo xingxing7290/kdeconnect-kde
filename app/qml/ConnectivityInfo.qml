@@ -21,13 +21,31 @@ QtObject {
     readonly property int signalStrength: connectivity?.cellularNetworkStrength ?? -1
     readonly property string iconName: connectivity?.iconName ?? "network-mobile-off"
 
-    readonly property string displayString: {
-        if (signalStrength < 0 || connectivity === null) {
-            return i18nd("kdeconnect-app", "Mobile Network: No signal");
-        } else {
-            return i18nd("kdeconnect-app", "Mobile Network: %1", networkType);
+    // One entry per SIM: {name, networkType, signalStrength, iconName}
+    readonly property var subscriptions: {
+        try {
+            return JSON.parse(connectivity?.subscriptionsJson ?? "[]");
+        } catch (e) {
+            return [];
         }
     }
+
+    function simLabel(sim, index) {
+        const name = sim.name || i18nd("kdeconnect-app", "SIM %1", index + 1);
+        return sim.signalStrength < 0
+            ? i18nd("kdeconnect-app", "%1: No signal", name)
+            : i18nd("kdeconnect-app", "%1: %2", name, sim.networkType);
+    }
+
+    readonly property var segments: {
+        if (connectivity !== null && subscriptions.length > 0) {
+            return subscriptions.map((sim, i) => ({ iconName: sim.iconName, text: simLabel(sim, i) }));
+        }
+        const text = (signalStrength < 0 || connectivity === null) ? i18nd("kdeconnect-app", "No signal") : networkType;
+        return [{ iconName: iconName, text: text }];
+    }
+
+    readonly property string displayString: segments.map(segment => segment.text).join(" · ")
 
     readonly property KDEConnect.PluginChecker pluginChecker: KDEConnect.PluginChecker {
         id: checker

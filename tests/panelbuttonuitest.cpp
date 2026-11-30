@@ -211,14 +211,14 @@ private Q_SLOTS:
         };
         QSignalSpy connections(view->rootObject(), SIGNAL(openConnections()));
         QVERIFY(connections.isValid());
-        for (int section = 0; section < 4; ++section) {
+        for (int section = 0; section < 6; ++section) {
             auto *navigation = find(QStringLiteral("panelNavigation-%1").arg(section));
             QVERIFY(insideWindow(navigation));
             QVERIFY(click(navigation->objectName()));
             QTRY_COMPARE(view->rootObject()->property("section").toInt(), section);
             QVERIFY(saveEvidence(QStringLiteral("navigation-%1").arg(section) + suffix));
             if (section == 0) {
-                for (const auto &dial : {"digital", "analog", "weather", "info", "car"}) {
+                for (const auto &dial : {"digital", "analog", "weather", "info", "car", "hass", "sysinfo"}) {
                     QVERIFY(editor->setIdle(QStringLiteral("dialId"), QString::fromLatin1(dial)));
                     auto *current = find(QStringLiteral("panelDialCurrent"));
                     QTRY_COMPARE(current->property("dialId").toString(), QString::fromLatin1(dial));
@@ -257,6 +257,19 @@ private Q_SLOTS:
                 QVERIFY(insideWindow(find(QStringLiteral("panelOpenConnections"))));
                 QVERIFY(click(QStringLiteral("panelOpenConnections")));
                 QCOMPARE(connections.count(), 1);
+            } else if (section == 3 || section == 4) {
+                const QString prefix = section == 3 ? QStringLiteral("panelHass") : QStringLiteral("panelSysInfo");
+                const auto before = editor->config();
+                QVERIFY(insideWindow(find(prefix + QStringLiteral("ConfigureButton"))));
+                QVERIFY(click(prefix + QStringLiteral("ConfigureButton")));
+                auto *settings = view->rootObject()->findChild<QObject *>(prefix + QStringLiteral("Dialog"));
+                QVERIFY(settings);
+                QTRY_VERIFY(settings->property("visible").toBool());
+                QVERIFY(popupInsideWindow(settings));
+                QVERIFY(saveEvidence(prefix + QStringLiteral("-settings") + suffix));
+                QVERIFY(click(prefix + QStringLiteral("Cancel")));
+                QTRY_VERIFY(!settings->property("visible").toBool());
+                QCOMPARE(editor->config(), before);
             } else {
                 QVERIFY(insideWindow(find(QStringLiteral("panelOriginalFeatures"))));
                 QVERIFY(click(QStringLiteral("panelOriginalFeatures")));

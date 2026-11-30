@@ -1,5 +1,9 @@
 # 构建与测试记录
 
+2026-11-30：本机从个人 fork 快进至 `8ce4d6389`。用与现有 Qt 6.12.0 匹配的独立 Qt WebSockets 前缀恢复本地构建，未修改共享 Craft 目录。新版 Windows 电脑状态采集补齐 Winsock 头文件，并改为读取 Windows 所在卷；E 盘运行原生用例在修复前报告工作盘容量，修复后与系统卷容量一致。Windows Release 配置全量编译成功。全套 CTest 首次 27/28，按钮界面旧测试仍把第 4 个入口当作「关于」；更新测试覆盖当前六入口、七表盘和两个新弹窗后，两种尺寸的针对性检查通过，最后串行 CTest 为 28/28（40.11 秒）。结果、修复前后原生用例及 36 张测试截图保存在本机 `E:/KDEConnectTestData/continuation-20261130`。
+
+本次覆盖的是构建、本地自动测试及 Home Assistant 回环测试服务器，不代表真实 Home Assistant、新版双端配对或普通 LAN 验收。隔离 Qt WebSockets 仅作测试；公开发行前仍需验证受支持的 Qt 依赖、对应源码与打包材料。现有 alpha.6 安装器未更新。
+
 2026-11-17 Enter 改进候选安装器：由 `desktop-stage-return-20261117` 生成 `E:/KDEConnectTestData/installer-return-20261117/kdeconnect-controlpanel-local-return-20261117.exe`，版本 `0.1.0-alpha.5-local-return`，SHA-256 `886C34F7D2294F758152873E5FD7EE3958CE592E0A684EF6F8F41CA0BEA9FB1F`，未签名。按用户此前授权在 E 盘新目录安装，禁用快捷方式、自动关闭程序及重启；5344 个文件与候选目录逐项 SHA-256 一致。核实卸载目标后卸载，程序文件和卸载登记消失，测试 profile 文件保留；日志因目录非空记 145，最终报告成功。日志 `E:/KDEConnectTestData/install-return-20261117.log`、`E:/KDEConnectTestData/uninstall-return-20261117.log`。测试没有启动应用或验证升级、真实双端及干净系统，未发布；该包包含尚未提交的 QML 改动。
 
 2026-11-17 Enter 改进后的候选媒体复测：对 `E:/KDEConnectTestData/desktop-stage-return-20261117` 使用隔离 Qt 探针和合成媒体，PCM、MP3、AAC、FLAC、Vorbis、Opus、H.264、HEVC、VP9、AV1、中文路径及损坏输入 12/12 通过，音频解码到内存；结果为 `E:/KDEConnectTestData/media-return-20261117/results.json`。测试后临时探针经散列核对移除；该目录仍未创建安装器、验证真实音频输出或双端，未公开发行。

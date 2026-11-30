@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QStorageInfo>
 #include <QTest>
 #include <panelsysinfo.h>
 
@@ -113,6 +114,22 @@ private Q_SLOTS:
         QCOMPARE(info.state().value(QStringLiteral("status")).toString(), QStringLiteral("disabled"));
         QVERIFY(!info.state().contains(QStringLiteral("cpuUsage")));
     }
+
+#ifdef Q_OS_WIN
+    void liveDiskSampleIsFromWindowsVolume()
+    {
+        const QString windowsDirectory = qEnvironmentVariable("SystemRoot");
+        QVERIFY(!windowsDirectory.isEmpty());
+        const QStorageInfo systemVolume(windowsDirectory);
+        QVERIFY(systemVolume.isReady());
+        QVERIFY(systemVolume.bytesTotal() > 0);
+
+        PanelSysInfo info;
+        info.configure(QJsonObject{{QStringLiteral("enabled"), true}});
+        const QJsonObject disk = info.state().value(QStringLiteral("disk")).toObject();
+        QCOMPARE(disk.value(QStringLiteral("totalBytes")).toInteger(), systemVolume.bytesTotal());
+    }
+#endif
 };
 
 QTEST_GUILESS_MAIN(PanelSysInfoTest)

@@ -10,6 +10,9 @@
 #include <limits>
 
 #if defined(Q_OS_WIN)
+#include <winsock2.h>
+#include <ws2tcpip.h>
+
 #include <windows.h>
 #include <iphlpapi.h>
 #include <tlhelp32.h>
@@ -209,11 +212,15 @@ QJsonObject PanelSysInfo::rawSample()
 
     raw.insert(QStringLiteral("uptimeSeconds"), double(GetTickCount64() / 1000ULL));
 
-    ULARGE_INTEGER freeBytes{}, totalBytes{}, totalFree{};
-    if (GetDiskFreeSpaceExW(nullptr, &freeBytes, &totalBytes, &totalFree) && totalBytes.QuadPart > 0)
+    // Passing nullptr would sample the install drive rather than the Windows volume.
+    wchar_t windowsDirectory[MAX_PATH]{};
+    const auto directoryLength = GetSystemWindowsDirectoryW(windowsDirectory, MAX_PATH);
+    ULARGE_INTEGER totalBytes{}, totalFree{};
+    if (directoryLength > 0 && directoryLength < MAX_PATH && GetDiskFreeSpaceExW(windowsDirectory, nullptr, &totalBytes, &totalFree) && totalBytes.QuadPart > 0
+        && totalFree.QuadPart <= totalBytes.QuadPart) {
         raw.insert(QStringLiteral("diskUsed"), double(totalBytes.QuadPart - totalFree.QuadPart));
-    if (totalBytes.QuadPart > 0)
         raw.insert(QStringLiteral("diskTotal"), double(totalBytes.QuadPart));
+    }
 
     // GetIfTable2 allocates the table; aggregate all interface counters and free it afterwards.
     PMIB_IF_TABLE2 table = nullptr;

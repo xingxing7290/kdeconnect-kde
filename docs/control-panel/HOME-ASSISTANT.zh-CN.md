@@ -10,7 +10,7 @@ Home Assistant  ←— WebSocket —→  Windows 桌面端  —— KDE Connect �
 ```
 
 - 只有桌面端保存 HA 地址和长期访问令牌，手机端永远拿不到凭据。
-- 桌面端常驻在 `kdeconnectd` 守护进程里，平板只要能和电脑保持连接，就能看到状态。
+- Windows 上后台服务随 `kdeconnect-indicator` 托盘进程运行，平板只要能和电脑保持连接，就能看到状态。
 - 平板侧不直接访问 HA，因此不需要平板处在同一网段。
 
 ## 2. 在 Home Assistant 里准备令牌

@@ -28,19 +28,19 @@ git -C kdeconnect-android pull --ff-only origin master
 
 | 平台 | 发布标签 | 当时源码提交 |
 | --- | --- | --- |
-| Windows x64 | controlpanel-release-v0.1.0-alpha.4 | 64efe8bbe01fa8b1ec7f1064368dd5168d4f1f9d |
-| Android | controlpanel-release-v0.1.0-alpha.3 | b7c569ad500d601b636c7ccac03bcdad2ad97c43 |
+| Windows x64 | controlpanel-release-v0.1.0-alpha.6 | f98c2cfb95586137af14607b8c19363aadbc6ae0 |
+| Android | controlpanel-release-v0.1.0-alpha.5 | e638e006d328936ddbef4e519b1f8a204eb6948f |
 
-[Windows 发布页](https://github.com/xingxing7290/kdeconnect-kde/releases/tag/controlpanel-release-v0.1.0-alpha.4)含安装器、应用源码、对应第三方源码、许可证和校验文件。
-[Android 发布页](https://github.com/xingxing7290/kdeconnect-android/releases/tag/controlpanel-release-v0.1.0-alpha.3)含个人签名 Release APK；它与官方版、调试版的包名和配对数据不同。
-文档整理提交位于这些功能基线之后。不要把较早阶段文档中的“当前”当成新进度。
+[Windows 发布页](https://github.com/xingxing7290/kdeconnect-kde/releases/tag/controlpanel-release-v0.1.0-alpha.6)含安装器、应用源码、对应第三方源码、许可证和校验文件。
+[Android 发布页](https://github.com/xingxing7290/kdeconnect-android/releases/tag/controlpanel-release-v0.1.0-alpha.5)含个人签名 Release APK；它与官方版、调试版的包名和配对数据不同。
+当前 `master` 的[智能家居](HOME-ASSISTANT.zh-CN.md)和[电脑状态](SYSTEM-INFO.zh-CN.md)是后续开发内容，上述公开预览包尚不包含它们。
 
 ## 优先阅读的现有资料
 
 - [需求基线](REQUIREMENTS.zh-CN.md)、[架构](ARCHITECTURE.zh-CN.md)、[协议](PROTOCOL.zh-CN.md)。跨端字段变更先核对协议和 fixtures/config-v1.json。
 - [计划与验收](PLAN.zh-CN.md)、[构建记录](BUILD_STATUS.zh-CN.md)。保留未通过项目，不用一次退出码或截图替代验收。
 - [表盘](DIALS.zh-CN.md)、[图标与数据迁移](ASSETS.zh-CN.md)。配置和资源规则直接参考这些文件，不另造一套。
-- [最新 Windows 发行记录](RELEASE-0.1.0-alpha.4.zh-CN.md)、[发布测试摘要](release-evidence/RELEASE-CHECKS-alpha.4.json)。其中源码/运行库/测试范围是发布时快照。
+- [Windows alpha.4 发行记录](RELEASE-0.1.0-alpha.4.zh-CN.md)、[发布测试摘要](release-evidence/RELEASE-CHECKS-alpha.4.json)。其中源码/运行库/测试范围是历史快照。
 - [Android 接续与阶段二十三](https://github.com/xingxing7290/kdeconnect-android/blob/master/docs/control-panel/DEVELOPER-HANDOFF.zh-CN.md)。Android 的主控制页后续修复不应按桌面阶段二十二记录推断。
 
 参考产品的公开功能已整理进需求分析。原始第三方接口响应、激活二维码、联系方式和整套参考图片不纳入公开 Git；不要把参考软件安装包当成本项目依赖或执行测试。
@@ -63,6 +63,9 @@ git -C kdeconnect-android pull --ff-only origin master
 
 在 MSVC x64 Developer PowerShell/Native Tools 环境中构建，避免混入 MinGW。
 需要 C++20、Windows SDK、CMake、Ninja、完整 Qt/KDE Frameworks 依赖，不是只安装一个 Qt SDK。
+智能家居需要和 Qt Core/Network 版本匹配的 `Qt6WebSockets` 开发库与运行时 DLL。
+模块若装在独立目录，追加 `-DQT_ADDITIONAL_PACKAGES_PREFIX_PATH=<Qt WebSockets 安装前缀>`，运行测试时将其 `bin` 加入本次终端的 `PATH`。
+公开打包前应选用验证过的受支持 Qt 版本，并重新核对对应源码、补丁和许可证，不能把本地调试依赖当成发行依赖。
 本次已验证依赖为 Qt 6.12.0、KF 6.31.0、CMake 4.4.4；项目最低声明不等于完整发行环境。
 FFmpeg 的静态依赖涉及 MSVC LTCG，发行重建使用 19.44.35230，不能随意换成旧链接器。
 准确依赖版本、配方、补丁和来源见发布页第三方源码主 ZIP 的 source-index.json。

@@ -63,6 +63,8 @@ private:
     void sendJson(const QJsonObject &message);
     void handleMessage(const QString &text);
     void handleResult(const QJsonObject &message);
+    void clearPendingCommand();
+    void finishPendingCommand(const QString &error);
     void handleEvent(const QJsonObject &message);
     void applyStates(const QJsonArray &states);
     void applyState(const QJsonObject &entity);
@@ -74,6 +76,7 @@ private:
     QWebSocket *m_socket = nullptr;
     QTimer m_reconnect;
     QTimer m_poll;
+    QTimer m_commandTimeout;
     /** Coalesces bursts of state changes into one push instead of one packet per event. */
     QTimer m_notify;
     QJsonObject m_snapshot;
@@ -86,6 +89,7 @@ private:
     QString m_error;
     QString m_lastCommandEntity;
     QString m_lastCommandError;
+    QString m_pendingCommandEntity;
     bool m_authenticated = false;
     bool m_subscribed = false;
     bool m_enabled = false;
@@ -95,6 +99,7 @@ private:
     int m_messageId = 1;
     int m_attempt = 0;
     qint64 m_stateRequestId = -1;
+    qint64 m_pendingCommandId = -1;
     qint64 m_fetchedAt = 0;
 };
 }

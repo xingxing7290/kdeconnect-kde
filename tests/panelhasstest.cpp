@@ -79,8 +79,21 @@ public:
     QJsonArray states;
     bool rejectAuth = false;
     bool failCallService = false;
+    bool holdServiceReply = false;
     QJsonObject lastCall;
     int connections = 0;
+    int authenticationRequests = 0;
+
+    void replyToService(bool success)
+    {
+        QJsonObject reply{{QStringLiteral("id"), lastCall.value(QStringLiteral("id"))},
+                          {QStringLiteral("type"), QStringLiteral("result")},
+                          {QStringLiteral("success"), success}};
+        if (!success)
+            reply.insert(QStringLiteral("error"), QJsonObject{{QStringLiteral("code"), QStringLiteral("hass_unknown_action")}});
+        if (m_serviceSocket)
+            send(m_serviceSocket, reply);
+    }
 
 private Q_SLOTS:
     void onNewConnection()
@@ -108,6 +121,7 @@ private:
         const QJsonObject message = document.object();
         const QString type = message.value(QStringLiteral("type")).toString();
         if (type == QLatin1String("auth")) {
+            ++authenticationRequests;
             if (rejectAuth)
                 send(socket, QJsonObject{{QStringLiteral("type"), QStringLiteral("auth_invalid")}});
             else
@@ -124,17 +138,15 @@ private:
         }
         if (type == QLatin1String("call_service")) {
             lastCall = message;
-            QJsonObject reply{{QStringLiteral("id"), message.value(QStringLiteral("id"))},
-                              {QStringLiteral("type"), QStringLiteral("result")},
-                              {QStringLiteral("success"), !failCallService}};
-            if (failCallService)
-                reply.insert(QStringLiteral("error"), QJsonObject{{QStringLiteral("code"), QStringLiteral("hass_unknown_action")}});
-            send(socket, reply);
+            m_serviceSocket = socket;
+            if (!holdServiceReply)
+                replyToService(!failCallService);
         }
     }
 
     QWebSocketServer m_server;
     QList<QWebSocket *> m_sockets;
+    QPointer<QWebSocket> m_serviceSocket;
 };
 
 QJsonArray sampleStates()
@@ -303,6 +315,50 @@ private Q_SLOTS:
         QCOMPARE(hass.state().value(QStringLiteral("status")).toString(), QStringLiteral("ready"));
     }
 
+    void commandSuccessRequiresServiceConfirmation()
+    {
+        FakeHaServer server;
+        QVERIFY(server.start());
+        server.states = sampleStates();
+        server.holdServiceReply = true;
+        PanelHass hass;
+        hass.configure(config(server.url()));
+        QTRY_COMPARE_WITH_TIMEOUT(hass.state().value(QStringLiteral("status")).toString(), QStringLiteral("ready"), 3000);
+
+        const auto entity = QStringLiteral("switch.kitchen");
+        QVERIFY(hass.callService(entity, QStringLiteral("turn_off"), -1).isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(!server.lastCall.isEmpty(), 2000);
+        QVERIFY(!hass.state().contains(QStringLiteral("lastCommand")));
+        server.replyToService(true);
+
+        const auto result = [&hass] {
+            return hass.state().value(QStringLiteral("lastCommand")).toObject();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(result().value(QStringLiteral("entityId")).toString(), entity, 2000);
+        QVERIFY(result().value(QStringLiteral("error")).toString().isEmpty());
+    }
+
+    void missingServiceReplyReportsRequestFailure()
+    {
+        FakeHaServer server;
+        QVERIFY(server.start());
+        server.states = sampleStates();
+        server.holdServiceReply = true;
+        PanelHass hass;
+        hass.configure(config(server.url()));
+        QTRY_COMPARE_WITH_TIMEOUT(hass.state().value(QStringLiteral("status")).toString(), QStringLiteral("ready"), 3000);
+
+        const auto entity = QStringLiteral("switch.kitchen");
+        QVERIFY(hass.callService(entity, QStringLiteral("turn_off"), -1).isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(!server.lastCall.isEmpty(), 2000);
+        const auto result = [&hass] {
+            return hass.state().value(QStringLiteral("lastCommand")).toObject();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(result().value(QStringLiteral("error")).toString(), QStringLiteral("hass_request_failed"), 10000);
+        QCOMPARE(result().value(QStringLiteral("entityId")).toString(), entity);
+        QCOMPARE(hass.state().value(QStringLiteral("status")).toString(), QStringLiteral("ready"));
+    }
+
     void authInvalidStopsReconnecting()
     {
         FakeHaServer server;
@@ -315,6 +371,17 @@ private Q_SLOTS:
         QVERIFY(attempts >= 1);
         QTest::qWait(3500); // longer than the minimum reconnect delay
         QCOMPARE(server.connections, attempts);
+    }
+
+    void authenticatesOnlyOncePerChallenge()
+    {
+        FakeHaServer server;
+        QVERIFY(server.start());
+        server.states = sampleStates();
+        PanelHass hass;
+        hass.configure(config(server.url()));
+        QTRY_COMPARE_WITH_TIMEOUT(hass.state().value(QStringLiteral("entities")).toArray().size(), 3, 3000);
+        QCOMPARE(server.authenticationRequests, 1);
     }
 
     void hostileStringsAreCleanedBeforeGoingToThePhone()

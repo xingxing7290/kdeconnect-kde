@@ -48,6 +48,45 @@ int main(int argc, char **argv)
             return 8;
         return 0;
     }
+    if (args[1] == QLatin1String("--hass-e2e")) {
+        bool validPort = false;
+        const auto port = args.value(3).toUShort(&validPort);
+        if (args.size() != 4 || !validPort || port < 1024)
+            return 48;
+        if (!QDir(profile.filePath(QStringLiteral("e2e-probe"))).exists())
+            return 49;
+        ControlPanel::PanelEditor editor(profile.filePath(QStringLiteral("panel")));
+        const auto config = editor.config();
+        const auto slots = editor.currentPage().value(QStringLiteral("slots")).toList();
+        if (!editor.error().isEmpty() || config.value(QStringLiteral("pages")).toList().size() != 1 || slots.size() != 18)
+            return 50;
+        const auto button = slots.first().toMap();
+        const auto target = button.value(QStringLiteral("target")).toMap();
+        const auto probeArgs = target.value(QStringLiteral("arguments")).toList();
+        if (button.value(QStringLiteral("kind")).toString() != QLatin1String("program")
+            || target.value(QStringLiteral("path")).toString() != app.applicationFilePath() || probeArgs.size() != 4
+            || probeArgs[0].toString() != QLatin1String("--probe") || probeArgs[1].toString() != profile.absolutePath())
+            return 51;
+        for (int index = 1; index < slots.size(); ++index) {
+            if (!slots[index].isNull())
+                return 52;
+        }
+        const auto entity = [](const QString &id, const QString &type, const QString &name, int order) {
+            return QVariantMap{{QStringLiteral("id"), id},
+                               {QStringLiteral("type"), type},
+                               {QStringLiteral("name"), name},
+                               {QStringLiteral("group"), QStringLiteral("E2E")},
+                               {QStringLiteral("order"), order}};
+        };
+        const QVariantList entities{entity(QStringLiteral("switch.e2e_lamp"), QStringLiteral("switch"), QStringLiteral("E2E Lamp"), 0),
+                                    entity(QStringLiteral("sensor.e2e_temperature"), QStringLiteral("sensor"), QStringLiteral("E2E Temperature"), 1)};
+        return editor.setHass({{QStringLiteral("enabled"), true},
+                               {QStringLiteral("url"), QStringLiteral("http://127.0.0.1:%1").arg(port)},
+                               {QStringLiteral("token"), QStringLiteral("fake-hass-e2e-not-a-credential")},
+                               {QStringLiteral("entities"), entities}})
+            ? 0
+            : 53;
+    }
     if (args[1] == QLatin1String("--sysinfo-dial")) {
         if (args.size() != 4 || (args[3] != QLatin1String("on") && args[3] != QLatin1String("off")))
             return 40;

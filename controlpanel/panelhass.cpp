@@ -25,6 +25,7 @@ constexpr int ReconnectMaxMs = 60000;
  * died": every successful read refreshes fetchedAt and is pushed with the unchanged entity list.
  */
 constexpr int PollIntervalMs = 30000;
+constexpr int CommandTimeoutMs = 8000;
 constexpr qsizetype MaxMessage = 8 * 1024 * 1024;
 
 bool finite(const QJsonValue &value, double minimum, double maximum)
@@ -64,18 +65,11 @@ PanelHass::PanelHass(QObject *parent)
     m_socket->setParent(this);
     m_socket->setMaxAllowedIncomingMessageSize(MaxMessage);
 
-    connect(m_socket, &QWebSocket::connected, this, [this] {
-        setStatus(QStringLiteral("authenticating"));
-        QJsonObject auth{
-            {QStringLiteral("type"), QStringLiteral("auth")},
-            {QStringLiteral("access_token"), m_token},
-        };
-        sendJson(auth);
-    });
     connect(m_socket, &QWebSocket::textMessageReceived, this, &PanelHass::handleMessage);
     connect(m_socket, &QWebSocket::disconnected, this, [this] {
         m_authenticated = false;
         m_subscribed = false;
+        finishPendingCommand(QStringLiteral("hass_offline"));
         // A permanent failure already reported its own reason; a socket error text would replace
         // the actionable message (e.g. "invalid token") with a generic "connection closed".
         if (m_desired && !m_fatal) {
@@ -86,6 +80,12 @@ PanelHass::PanelHass(QObject *parent)
 
     m_reconnect.setSingleShot(true);
     connect(&m_reconnect, &QTimer::timeout, this, &PanelHass::connectSocket);
+
+    m_commandTimeout.setSingleShot(true);
+    m_commandTimeout.setInterval(CommandTimeoutMs);
+    connect(&m_commandTimeout, &QTimer::timeout, this, [this] {
+        finishPendingCommand(QStringLiteral("hass_request_failed"));
+    });
 
     m_poll.setInterval(PollIntervalMs);
     connect(&m_poll, &QTimer::timeout, this, [this] {
@@ -209,6 +209,7 @@ void PanelHass::refresh()
 QString PanelHass::callService(const QString &entityId, const QString &action, int brightness)
 {
     const auto reject = [this, &entityId](const QString &code) {
+        clearPendingCommand();
         m_lastCommandEntity = entityId;
         m_lastCommandError = code;
         recompose();
@@ -229,8 +230,9 @@ QString PanelHass::callService(const QString &entityId, const QString &action, i
     if (service != QLatin1String("turn_on") && service != QLatin1String("turn_off") && service != QLatin1String("toggle"))
         return reject(QStringLiteral("hass_unknown_action"));
 
+    const auto commandId = m_messageId++;
     QJsonObject request{
-        {QStringLiteral("id"), m_messageId++},
+        {QStringLiteral("id"), commandId},
         {QStringLiteral("type"), QStringLiteral("call_service")},
         {QStringLiteral("domain"), domain},
         {QStringLiteral("service"), service},
@@ -240,9 +242,12 @@ QString PanelHass::callService(const QString &entityId, const QString &action, i
         request.insert(QStringLiteral("service_data"),
                        QJsonObject{{QStringLiteral("brightness"), qBound(0, brightness, 255)}});
     }
-    sendJson(request);
-    m_lastCommandEntity = entityId;
+    m_pendingCommandId = commandId;
+    m_pendingCommandEntity = entityId;
+    m_lastCommandEntity.clear();
     m_lastCommandError.clear();
+    m_commandTimeout.start();
+    sendJson(request);
     recompose();
     return {};
 }
@@ -285,6 +290,7 @@ void PanelHass::closeSocket()
     m_poll.stop();
     m_authenticated = false;
     m_subscribed = false;
+    clearPendingCommand();
     if (m_socket->state() != QAbstractSocket::UnconnectedState)
         m_socket->close();
 }
@@ -324,6 +330,9 @@ void PanelHass::handleMessage(const QString &text)
     const QString type = message.value(QStringLiteral("type")).toString();
 
     if (type == QLatin1String("auth_required")) {
+        if (m_authenticated || m_status == QLatin1String("authenticating"))
+            return;
+        setStatus(QStringLiteral("authenticating"));
         QJsonObject auth{
             {QStringLiteral("type"), QStringLiteral("auth")},
             {QStringLiteral("access_token"), m_token},
@@ -366,25 +375,31 @@ void PanelHass::handleMessage(const QString &text)
 
 void PanelHass::handleResult(const QJsonObject &message)
 {
-    const QJsonValue id = message.value(QStringLiteral("id"));
-    const bool isStates = id.isDouble() && qint64(id.toDouble()) == m_stateRequestId;
-
-    if (!message.value(QStringLiteral("success")).toBool(false)) {
-        const QJsonObject error = message.value(QStringLiteral("error")).toObject();
-        const QString code = cleaned(error.value(QStringLiteral("code")).toString(QStringLiteral("hass_request_failed")), 160);
-        if (isStates) {
-            setStatus(QStringLiteral("error"), code);
-            return;
+    const auto id = message.value(QStringLiteral("id")).toInteger(-1);
+    const QJsonValue success = message.value(QStringLiteral("success"));
+    if (id <= 0 || !success.isBool())
+        return;
+    if (id == m_pendingCommandId) {
+        QString commandError;
+        if (!success.toBool()) {
+            const QJsonObject error = message.value(QStringLiteral("error")).toObject();
+            commandError = cleaned(error.value(QStringLiteral("code")).toString(), 64).trimmed();
+            if (commandError.isEmpty())
+                commandError = QStringLiteral("hass_request_failed");
         }
-        // A rejected service call or subscription says nothing about the connection itself:
-        // keep the reading usable and report the failure against the command that caused it.
-        m_lastCommandError = code;
-        recompose();
+        finishPendingCommand(commandError);
         return;
     }
 
-    if (!isStates)
+    if (id != m_stateRequestId)
         return;
+    if (!success.toBool()) {
+        const QJsonObject error = message.value(QStringLiteral("error")).toObject();
+        const QString code = cleaned(error.value(QStringLiteral("code")).toString(QStringLiteral("hass_request_failed")), 160);
+        setStatus(QStringLiteral("error"), code);
+        return;
+    }
+
     const QJsonValue result = message.value(QStringLiteral("result"));
     if (!result.isArray())
         return;
@@ -393,6 +408,23 @@ void PanelHass::handleResult(const QJsonObject &message)
     // A successful full read clears a transient transport error; otherwise the dial would stay
     // stuck on "disconnected" until the next authentication.
     setStatus(QStringLiteral("ready"));
+    recompose();
+}
+
+void PanelHass::clearPendingCommand()
+{
+    m_commandTimeout.stop();
+    m_pendingCommandId = -1;
+    m_pendingCommandEntity.clear();
+}
+
+void PanelHass::finishPendingCommand(const QString &error)
+{
+    if (m_pendingCommandId < 0)
+        return;
+    m_lastCommandEntity = m_pendingCommandEntity;
+    m_lastCommandError = error;
+    clearPendingCommand();
     recompose();
 }
 

@@ -48,6 +48,49 @@ int main(int argc, char **argv)
             return 8;
         return 0;
     }
+    if (args[1] == QLatin1String("--sysinfo-dial")) {
+        if (args.size() != 4 || (args[3] != QLatin1String("on") && args[3] != QLatin1String("off")))
+            return 40;
+        const QDir probes(profile.filePath(QStringLiteral("e2e-probe")));
+        if (!probes.exists())
+            return 41;
+        ControlPanel::PanelEditor editor(profile.filePath(QStringLiteral("panel")));
+        const auto pages = editor.config().value(QStringLiteral("pages")).toList();
+        if (!editor.error().isEmpty() || pages.size() != 2)
+            return 42;
+        for (const auto &page : pages) {
+            const auto buttons = page.toMap().value(QStringLiteral("slots")).toList();
+            if (buttons.size() != 18)
+                return 43;
+            const auto button = buttons.first().toMap();
+            const auto target = button.value(QStringLiteral("target")).toMap();
+            const auto probeArgs = target.value(QStringLiteral("arguments")).toList();
+            if (button.value(QStringLiteral("kind")).toString() != QLatin1String("program")
+                || target.value(QStringLiteral("path")).toString() != app.applicationFilePath() || probeArgs.size() != 4
+                || probeArgs[0].toString() != QLatin1String("--probe") || probeArgs[1].toString() != profile.absolutePath()
+                || !QRegularExpression(QStringLiteral("^[a-f0-9]{32}$")).match(probeArgs[2].toString()).hasMatch())
+                return 44;
+            for (int index = 1; index < buttons.size(); ++index) {
+                if (!buttons[index].isNull())
+                    return 45;
+            }
+        }
+        const bool enabled = args[3] == QLatin1String("on");
+        if (!editor.setSysInfoEnabled(enabled)
+            || !editor.setIdleOptions({{QStringLiteral("enabled"), enabled},
+                                       {QStringLiteral("timeoutMs"), 8000},
+                                       {QStringLiteral("dialId"), enabled ? QStringLiteral("sysinfo") : QStringLiteral("digital")}}))
+            return 46;
+        QFile output;
+        if (!output.open(stdout, QIODevice::WriteOnly))
+            return 47;
+        const auto config = editor.config();
+        output.write(QJsonDocument(QJsonObject{{QStringLiteral("revision"), QJsonValue::fromVariant(config.value(QStringLiteral("revision")))},
+                                               {QStringLiteral("sysinfo"), QJsonObject::fromVariantMap(editor.sysInfo())}})
+                         .toJson(QJsonDocument::Compact));
+        output.flush();
+        return 0;
+    }
     if (args[1] == QLatin1String("--unified-direction") || args[1] == QLatin1String("--unified-dial")) {
         const bool dialOperation = args[1] == QLatin1String("--unified-dial");
         const QStringList allowed = dialOperation ? QStringList{QStringLiteral("digital"),

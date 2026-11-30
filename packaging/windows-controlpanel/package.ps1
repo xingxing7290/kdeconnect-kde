@@ -8,7 +8,17 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $sourceRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
-& (Join-Path $PSScriptRoot 'Assert-DistributionMaterials.ps1') -DistributionMaterialsRoot $DistributionMaterialsRoot
+$webSocketSource = Join-Path $DependencyRoot 'bin/Qt6WebSockets.dll'
+$coreSource = Join-Path $DependencyRoot 'bin/Qt6Core.dll'
+foreach ($required in @($webSocketSource, $coreSource)) {
+    if (!(Test-Path -LiteralPath $required -PathType Leaf)) { throw "Missing Qt runtime: $required" }
+}
+$webSocketVersion = [version](Get-Item -LiteralPath $webSocketSource).VersionInfo.ProductVersion
+$coreVersion = [version](Get-Item -LiteralPath $coreSource).VersionInfo.ProductVersion
+if ($webSocketVersion -ne $coreVersion) { throw "Qt WebSockets $webSocketVersion does not match Qt Core $coreVersion" }
+$webSocketHash = (Get-FileHash -LiteralPath $webSocketSource -Algorithm SHA256).Hash
+& (Join-Path $PSScriptRoot 'Assert-DistributionMaterials.ps1') -DistributionMaterialsRoot $DistributionMaterialsRoot `
+    -QtWebSocketsRuntime $webSocketSource -QtWebSocketsVersion ($webSocketVersion.ToString(3))
 $packageRoot = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $packageRoot) {
     throw "Output must be a new directory, not an existing package: $packageRoot"
@@ -50,7 +60,7 @@ foreach ($helper in @('dbus-daemon.exe', 'dbus-send.exe', 'kioworker.exe', 'Snor
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'qt.conf') -Destination $packageBin
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'session.conf') -Destination (Join-Path $packageBin 'data/dbus-1/session.conf')
-$deployArguments = @('--release', '--compiler-runtime',
+$deployArguments = @('--release', '--compiler-runtime', '--qtpaths', (Join-Path $DependencyRoot 'bin/qtpaths.exe'),
     '--qmldir', (Join-Path $sourceRoot 'app/qml'), '--qmldir', (Join-Path $sourceRoot 'indicator'),
     '--qmldir', (Join-Path $sourceRoot 'smsapp'),
     '--qmlimport', (Join-Path $BuildDirectory 'bin'), '--qmlimport', (Join-Path $DependencyRoot 'qml'),
@@ -59,6 +69,11 @@ $deployArguments = @('--release', '--compiler-runtime',
     '--skip-plugin-types', 'qmltooling', '--include-plugins', 'qoffscreen', '--openssl-root', $DependencyRoot)
 $deployArguments += @(Get-ChildItem -LiteralPath $packageBin -Filter 'kdeconnect*.exe' | ForEach-Object FullName)
 Invoke-Checked (Join-Path $DependencyRoot 'bin/windeployqt.exe') $deployArguments
+foreach ($platform in @('qwindows.dll', 'qoffscreen.dll')) {
+    if (!(Test-Path -LiteralPath (Join-Path $packagePlugins "platforms/$platform") -PathType Leaf)) {
+        throw "Qt deployment did not stage the required platform plugin: $platform. Check the dependency prefix metadata."
+    }
+}
 $ffmpegLibraries = @('avcodec-62.dll', 'avdevice-62.dll', 'avfilter-11.dll',
     'avformat-62.dll', 'avutil-60.dll', 'swresample-6.dll', 'swscale-9.dll')
 foreach ($library in $ffmpegLibraries) {
@@ -74,17 +89,18 @@ foreach ($library in $runtimeLibraries) {
     if (!(Test-Path -LiteralPath $replacement -PathType Leaf)) { throw "Missing release CRT: $replacement" }
     Copy-Item -LiteralPath $replacement -Destination (Join-Path $packageBin $library) -Force
 }
+# windeployqt scans application EXEs, not the control-panel plugin importing this DLL.
+$webSocketRuntime = Join-Path $packageBin 'Qt6WebSockets.dll'
+if (!(Test-Path -LiteralPath $webSocketRuntime -PathType Leaf)) {
+    Copy-Item -LiteralPath $webSocketSource -Destination $webSocketRuntime
+}
+if ((Get-FileHash -LiteralPath $webSocketRuntime -Algorithm SHA256).Hash -ne $webSocketHash) {
+    throw 'Deployed Qt WebSockets runtime does not match the verified copy'
+}
 Invoke-Checked 'cmake' @("-DPACKAGE_ROOT=$packageRoot", "-DDEPENDENCY_ROOT=$DependencyRoot",
     "-DFFMPEG_OVERRIDE_ROOT=$FFmpegRoot",
     "-DRUNTIME_OVERRIDE_ROOT=$RuntimeRoot",
     '-P', (Join-Path $PSScriptRoot 'runtime-dependencies.cmake'))
-# The smart-home client links Qt6::WebSockets. windeployqt only scans kdeconnect*.exe while the
-# daemon plugin is a DLL, so fail loudly if the runtime did not land in the package: otherwise the
-# plugin loads with an unresolved import and the whole control panel silently loses smart home.
-$webSocketRuntime = Join-Path $packageBin 'Qt6WebSockets.dll'
-if (!(Test-Path -LiteralPath $webSocketRuntime -PathType Leaf)) {
-    throw "Missing Qt6WebSockets.dll in package: the smart-home daemon plugin would fail to load"
-}
 Copy-Tree (Join-Path $sourceRoot 'LICENSES') (Join-Path $packageRoot 'licenses/kdeconnect')
 Copy-Tree (Join-Path $DependencyRoot 'licenses') (Join-Path $packageRoot 'licenses/dependencies')
 Copy-Tree (Join-Path $DistributionMaterialsRoot 'licenses/third-party') (Join-Path $packageRoot 'licenses/third-party')

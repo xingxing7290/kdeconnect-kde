@@ -1,5 +1,7 @@
 # 构建与测试记录
 
+2026-11-30 Windows 发行材料和本地安装验证见[阶段二十七](MILESTONE-27-WINDOWS-PACKAGING.zh-CN.md)：检查 WebSockets 对应源码、实际 DLL、许可证和 Qt 平台插件；旧材料在打包前被拒绝，83 个索引归档已核验。E 盘隔离安装比对 5,377 个文件、启动生命周期 5/5、卸载保留测试配置。运行时为本地 Qt 6.12.0，Qt 6.12.1 仅验证 WebSockets 官方源码归档；未公开新 EXE 或 APK。
+
 2026-11-30 官方同步见[阶段二十六](MILESTONE-26-UPSTREAM-SYNC.zh-CN.md)：Windows 合并 16 个上游提交，干净编译 688/688、CTest 28/28。Android 本地候选合并 22 个上游提交，369 项单测通过；Android 34 模拟器复查通知接受只处理一次、面板图标载荷与原配对重连。Android Lint 新报 4 条 LAN API 26 调用，低于 API 26 的安装目标仍在，因此未将 Android 候选推送；未更新任何公开安装包。
 
 2026-11-30 智能家居双端模拟联调见[阶段二十五](MILESTONE-25-HASS-E2E.zh-CN.md)：Windows 干净构建成功，串行 CTest 28/28（52.19 秒）。Android 模拟器通过生产 TLS 配对；测试灯在服务确认前保持关闭，确认后显示成功，拒绝后维持开启，桌面断开后开关禁用；温度传感器只读，Android 配置缓存不含模拟服务地址或令牌。未测试真实 Home Assistant、实体手机、普通 Wi-Fi 或新安装包。

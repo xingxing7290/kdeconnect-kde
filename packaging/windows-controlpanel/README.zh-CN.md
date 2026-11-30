@@ -65,14 +65,16 @@ https://github.com/xingxing7290/kdeconnect-kde/releases/tag/controlpanel-release
   -OutputDirectory 'D:/KDEBuild/packages/new-candidate' `
   -FFmpegRoot 'D:/KDEBuild/redistributable-ffmpeg/install' `
   -RuntimeRoot 'D:/KDEBuild/toolchains/runtime-14.44' `
-  -DistributionMaterialsRoot 'D:/KDEBuild/public-materials-20261115-r3'
+  -DistributionMaterialsRoot 'D:/KDEBuild/release-materials/current'
 ```
 
 输出目录必须新建。脚本使用项目 CMake 安装规则、Qt windeployqt 及递归 PE 依赖收集；保留 KDE 原插件和动态 QML/KIO 支持。qt.conf 使用相对目录；私有 D-Bus 配置不包含 Craft 的绝对路径。除 windeployqt 已修补路径的 Qt6Core 外，同名但不同内容的依赖必须报错，不能悄悄选一个。
 
-上面的 r3 路径对应 alpha.4 已公开的第三方材料；早期同名无后缀目录的 AMF 索引和材料不是最终版，不应误用于发行。每次新构建仍须重新核对实际依赖与对应源码，不能仅因路径相同就认定材料适用。
+上述路径仅用于示例。Qt 部署工具使用 `DependencyRoot/bin/qtpaths.exe` 读到的依赖前缀；同一前缀下的 `bin/Qt6WebSockets.dll` 必须与 Qt Core 的产品版本相同。若共享 Craft 未安装此模块，准备独立、完整且版本一致的部署前缀，不能只向最终包临时补 DLL。前缀须提供 Qt 部署元数据（`modules`、`mkspecs`）；脚本检查打包后的原生和离屏平台插件，并核对实际复制到包中的 DLL。
 
-打包入口会先检查源码索引的组件名、归档名、SHA-256 格式和分卷文件名；未通过时不会创建包目录。可用 `Test-DistributionMaterials.ps1 -EvidenceDirectory 'D:/KDETests/new-material-check'` 验证这一结构检查。该检查不读取或核验分卷内容，不代表源码对应性或许可证审查完成。
+在 `source-index.json` 加入 `libs/qt6/qtwebsockets`，填写三段源码版本 `version` 和实际 DLL 的 `runtimeSha256`，并保留 `archive`、`sha256`、`sourcePart`。将对应分卷与索引放在同一目录，归档成员为 `archives/libs__qt6__qtwebsockets/<archive>`；许可证放在 `licenses/third-party/libs__qt6__qtwebsockets`。打包在创建输出前核对该 DLL 哈希、分卷中的归档哈希及许可文件。旧 r3（alpha.4 第三方材料）没有该条目，不能直接用于包含智能家居的新包。
+
+可用 `Test-DistributionMaterials.ps1 -EvidenceDirectory 'D:/KDETests/new-material-check'` 复测预检。对其他模块，打包仍只验证通用索引结构；即使新模块散列通过，也不替代对应源码核验、构建溯源或许可证审查。
 
 另可用 `python verify-source-bundles.py --index <source-index.json> --parts <分卷目录> --report <新报告路径>` 逐项校验分卷内索引归档的 SHA-256；`test-verify-source-bundles.py` 使用合成 ZIP 检查有效、缺失、散列错误及非法路径。此工具不检查 FFmpeg 主包、上游签名或二进制与源码对应性。
 

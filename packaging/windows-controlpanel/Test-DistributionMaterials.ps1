@@ -54,3 +54,58 @@ try {
     if ($_.Exception.Message -notmatch 'Duplicate archive path:') { throw }
     Write-Output 'PASS: duplicate-archive-path'
 }
+
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+function New-WebSocketsFixture([string]$Name, [string]$Defect) {
+    $root = Join-Path $EvidenceDirectory $Name
+    $notices = Join-Path $root 'licenses/third-party/libs__qt6__qtwebsockets'
+    New-Item -ItemType Directory -Path $notices -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $root 'THIRD-PARTY-NOTICES.txt') -Value 'test fixture'
+    foreach ($license in @('GPL-3.0-only.txt', 'LGPL-3.0-only.txt')) {
+        if ($Defect -ne 'missing-license' -or $license -ne 'LGPL-3.0-only.txt') {
+            Set-Content -LiteralPath (Join-Path $notices $license) -Value 'synthetic notice'
+        }
+    }
+    $runtime = Join-Path $root 'Qt6WebSockets.dll'
+    $source = Join-Path $root 'archive.tar.xz'
+    Set-Content -LiteralPath $runtime -Value 'synthetic runtime bytes'
+    Set-Content -LiteralPath $source -Value 'synthetic source bytes'
+    $record = @{
+        path = 'libs/qt6/qtwebsockets'
+        version = $(if ($Defect -eq 'wrong-version') { '6.12.1' } else { '6.12.0' })
+        archive = 'archive.tar.xz'
+        sha256 = $(if ($Defect -eq 'wrong-source-hash') { 'b' * 64 } else { (Get-FileHash -LiteralPath $source).Hash })
+        runtimeSha256 = $(if ($Defect -eq 'wrong-runtime-hash') { 'a' * 64 } else { (Get-FileHash -LiteralPath $runtime).Hash })
+        sourcePart = 'sources-part-1.zip'
+    }
+    $records = if ($Defect -eq 'missing-record') { @($valid) } else { @($valid, $record) }
+    ConvertTo-Json -InputObject $records | Set-Content -LiteralPath (Join-Path $root 'source-index.json')
+    if ($Defect -ne 'missing-source-part') {
+        $zip = [IO.Compression.ZipFile]::Open((Join-Path $root $record.sourcePart), [IO.Compression.ZipArchiveMode]::Create)
+        try {
+            $member = 'archives/libs__qt6__qtwebsockets/' + $record.archive
+            if ($Defect -eq 'missing-member') { $member = 'unrelated.txt' }
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $source, $member)
+        } finally { $zip.Dispose() }
+    }
+    return @{ DistributionMaterialsRoot = $root; QtWebSocketsRuntime = $runtime; QtWebSocketsVersion = '6.12.0' }
+}
+
+foreach ($case in @(
+    @{name = 'valid-websockets'; error = ''},
+    @{name = 'missing-record'; error = 'Missing Qt WebSockets source index entry'},
+    @{name = 'wrong-version'; error = 'Qt WebSockets source version'},
+    @{name = 'wrong-runtime-hash'; error = 'Qt WebSockets runtime SHA-256'},
+    @{name = 'missing-license'; error = 'Missing Qt WebSockets license'},
+    @{name = 'missing-source-part'; error = 'Missing Qt WebSockets source part'},
+    @{name = 'missing-member'; error = 'Expected one Qt WebSockets source archive'},
+    @{name = 'wrong-source-hash'; error = 'Qt WebSockets source archive SHA-256'}
+)) {
+    $params = New-WebSocketsFixture $case.name $case.name
+    $failure = ''
+    try { & $validator @params | Out-Null } catch { $failure = $_.Exception.Message }
+    if (($case.error -and !$failure.StartsWith($case.error)) -or (!$case.error -and $failure)) {
+        throw "Unexpected result for $($case.name): $failure"
+    }
+    Write-Output "PASS: $($case.name)"
+}

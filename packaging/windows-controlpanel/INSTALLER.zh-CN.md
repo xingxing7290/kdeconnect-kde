@@ -16,8 +16,9 @@ profile 中的个人身份、配对与配置。不要把多个版本安装到同
 可能显示未知发布者或 SmartScreen 警告；不要为了运行而关闭系统安全保护。
 
 公开包使用独立的可再分发 FFmpeg、匹配的应用私有 CRT，以及归档的完整对应源码、
-配方/补丁、82 个开源组件版权声明和 Microsoft CRT/SDK 许可。package.ps1 强制
-传入这些输入，并核验实际 DLL，不从共享 Craft 前缀悄悄保留 nonfree 构建。
+配方/补丁、开源组件版权声明和 Microsoft CRT/SDK 许可。package.ps1 强制
+传入这些输入，并核验实际 FFmpeg 和 Qt WebSockets DLL，不从共享 Craft 前缀悄悄保留
+nonfree 构建或使用与源码索引不符的 WebSockets 库。
 干净 Windows 普通用户、全部功能验收和代码签名仍是预发布限制，不伪称已完成。
 源码仅同步个人 fork，不提交 KDE 官方 MR。
 

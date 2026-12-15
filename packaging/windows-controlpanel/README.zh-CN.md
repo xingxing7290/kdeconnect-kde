@@ -4,10 +4,9 @@
 
 ## 许可证与对应源码
 
-本次应用发行选择 GPLv3，FFmpeg 8.1.1 为 GPLv3-or-later 构建，未启用 --enable-nonfree。原有开源组件保留各自许可证；Microsoft CRT/SDK 可再分发文件保留微软许可。安装器未做发行者代码签名，可能显示未知发布者，不应为此关闭安全保护。
+本应用个人发行选择 GPLv3，打包只接受 GPLv3-or-later 的 FFmpeg 构建，拒绝 --enable-nonfree。具体 FFmpeg 版本见对应包的第三方通知。原有开源组件保留各自许可证；Microsoft CRT/SDK 可再分发文件保留微软许可。安装器未做发行者代码签名，可能显示未知发布者，不应为此关闭安全保护。
 
-THIRD-PARTY-NOTICES.txt、source-index.json 和 licenses 目录包含通知、准确版本和来源。完整对应源码、Craft 配方/补丁、FFmpeg 构建脚本以及应用源码在同一公开 Release：
-https://github.com/xingxing7290/kdeconnect-kde/releases/tag/controlpanel-release-v0.1.0-alpha.6
+THIRD-PARTY-NOTICES.txt、source-index.json 和 licenses 目录包含通知、准确版本和来源。完整对应源码、Craft 配方/补丁、FFmpeg 构建脚本以及应用源码见[个人仓库 Releases](https://github.com/xingxing7290/kdeconnect-kde/releases)中与本安装包版本相同的条目。
 
 第三方源码主附件及全部 third-party-sources-part-N.zip 均需下载并解压到同一目录，无需拼接二进制文件。动态库可替换、重链接，不附加逆向工程限制。不要把本包的通知和许可证删除后再分发，也不要把用户私钥夹进再打包文件。
 
@@ -69,6 +68,10 @@ https://github.com/xingxing7290/kdeconnect-kde/releases/tag/controlpanel-release
 ```
 
 输出目录必须新建。脚本使用项目 CMake 安装规则、Qt windeployqt 及递归 PE 依赖收集；保留 KDE 原插件和动态 QML/KIO 支持。qt.conf 使用相对目录；私有 D-Bus 配置不包含 Craft 的绝对路径。除 windeployqt 已修补路径的 Qt6Core 外，同名但不同内容的依赖必须报错，不能悄悄选一个。
+
+`FFmpegRoot` 应对应 Qt 媒体插件实际使用的 ABI。打包通过 MSVC dumpbin 检查 `ffmpegmediaplugin.dll`：支持既有 FFmpeg 8 和 FFmpeg 9 的两套 DLL 主版本，不允许混装或未知版本。部署后重新检查实际插件、FFmpeg DLL 集合、许可证及构建参数；这不替代对应源码核验和音视频测试。
+
+如果实际 FFmpeg DLL 导入 `libvpl.dll`，须在 `FFmpegRoot/bin` 提供构建使用的 oneVPL 运行时，并将 `libs/onevpl` 的三段版本和 DLL 的实际 `runtimeSha256` 记入对应源码索引。打包前核对版本和散列；部署后确认只在包的 `bin` 保留一份。不要使用驱动安装到 Windows 系统目录的副本。未导入 oneVPL 的 FFmpeg 不要求该文件。
 
 上述路径仅用于示例。Qt 部署工具使用 `DependencyRoot/bin/qtpaths.exe` 读到的依赖前缀；同一前缀下的 `bin/Qt6WebSockets.dll` 必须与 Qt Core 的产品版本相同。若共享 Craft 未安装此模块，准备独立、完整且版本一致的部署前缀，不能只向最终包临时补 DLL。前缀须提供 Qt 部署元数据（`modules`、`mkspecs`）；脚本检查打包后的原生和离屏平台插件，并核对实际复制到包中的 DLL。
 

@@ -44,3 +44,26 @@ Name: "{group}\Third-party licenses and source"; Filename: "{app}\THIRD-PARTY-NO
 [Run]
 Filename: "{app}\Start-ControlPanel.cmd"; Description: "Start KDE Control Panel"; Flags: postinstall shellexec skipifsilent unchecked
 ; No UninstallDelete: user identities, pairings and settings must survive uninstall.
+
+#if FileExists(PackageRoot + "\bin\avcodec-63.dll")
+[Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  BinDir: String;
+begin
+  Result := '';
+  BinDir := ExpandConstant('{app}\bin\');
+  if FileExists(BinDir + 'avcodec-62.dll') or
+     FileExists(BinDir + 'avdevice-62.dll') or
+     FileExists(BinDir + 'avfilter-11.dll') or
+     FileExists(BinDir + 'avformat-62.dll') or
+     FileExists(BinDir + 'avutil-60.dll') or
+     FileExists(BinDir + 'swresample-6.dll') or
+     FileExists(BinDir + 'swscale-9.dll') then
+  begin
+    NeedsRestart := False;
+    Log('Blocked installation over the previous FFmpeg 8 runtime. No files were removed.');
+    Result := 'This folder contains an older FFmpeg 8 runtime. Close KDE Control Panel, uninstall the old version from Windows Settings, then run this installer again and select the same folder. The KDE Control Panel uninstaller keeps your profile folder; do not delete it.';
+  end;
+end;
+#endif

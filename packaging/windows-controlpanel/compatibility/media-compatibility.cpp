@@ -16,6 +16,13 @@
 #include <QVideoSink>
 #include <windows.h>
 
+static QString modulePath(HMODULE module)
+{
+    wchar_t name[32768];
+    const DWORD length = module ? GetModuleFileNameW(module, name, 32768) : 0;
+    return length && length < 32768 ? QDir::fromNativeSeparators(QString::fromWCharArray(name, int(length))) : QString();
+}
+
 int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv);
@@ -101,20 +108,37 @@ int main(int argc, char **argv)
     loop.exec();
     const qint64 duration = player.duration();
     player.stop();
-    const HMODULE codec = GetModuleHandleW(L"avcodec-62.dll");
-    wchar_t moduleName[32768] = {};
-    GetModuleFileNameW(codec, moduleName, 32768);
-    const QString codecPath = QDir::fromNativeSeparators(QString::fromWCharArray(moduleName));
-    wchar_t runtimeName[32768] = {};
-    GetModuleFileNameW(GetModuleHandleW(L"vcruntime140.dll"), runtimeName, 32768);
-    const QString runtimePath = QDir::fromNativeSeparators(QString::fromWCharArray(runtimeName));
+    const wchar_t *codecNames[] = {L"avcodec-62.dll", L"avcodec-63.dll"};
+    HMODULE codec = nullptr;
+    int packagedCodecs = 0;
+    int loadedCodecs = 0;
+    QString expectedCodecPath;
+    for (const auto *name : codecNames) {
+        const QString path = package + QStringLiteral("/bin/") + QString::fromWCharArray(name);
+        if (QFileInfo(path).isFile()) {
+            ++packagedCodecs;
+            expectedCodecPath = path;
+        }
+        if (const auto handle = GetModuleHandleW(name)) {
+            ++loadedCodecs;
+            codec = handle;
+        }
+    }
+    const QString codecPath = modulePath(codec);
+    const QString runtimePath = modulePath(GetModuleHandleW(L"vcruntime140.dll"));
+    const QString corePath = modulePath(GetModuleHandleW(L"Qt6Core.dll"));
+    const QString multimediaPath = modulePath(GetModuleHandleW(L"Qt6Multimedia.dll"));
+    const QString pluginPath = modulePath(GetModuleHandleW(L"ffmpegmediaplugin.dll"));
     using StringFunction = const char *(*)();
-    const auto licenseFunction = reinterpret_cast<StringFunction>(GetProcAddress(codec, "avcodec_license"));
-    const auto configFunction = reinterpret_cast<StringFunction>(GetProcAddress(codec, "avcodec_configuration"));
+    const auto licenseFunction = codec ? reinterpret_cast<StringFunction>(GetProcAddress(codec, "avcodec_license")) : nullptr;
+    const auto configFunction = codec ? reinterpret_cast<StringFunction>(GetProcAddress(codec, "avcodec_configuration")) : nullptr;
     const QString license = licenseFunction ? QString::fromUtf8(licenseFunction()) : QString();
     const QString configuration = configFunction ? QString::fromUtf8(configFunction()) : QString();
-    const bool correctLibrary = codec && codecPath.compare(package + QStringLiteral("/bin/avcodec-62.dll"), Qt::CaseInsensitive) == 0
-        && runtimePath.compare(package + QStringLiteral("/bin/vcruntime140.dll"), Qt::CaseInsensitive) == 0;
+    const bool correctLibrary = packagedCodecs == 1 && loadedCodecs == 1 && codecPath.compare(expectedCodecPath, Qt::CaseInsensitive) == 0
+        && runtimePath.compare(package + QStringLiteral("/bin/vcruntime140.dll"), Qt::CaseInsensitive) == 0
+        && corePath.compare(package + QStringLiteral("/bin/Qt6Core.dll"), Qt::CaseInsensitive) == 0
+        && multimediaPath.compare(package + QStringLiteral("/bin/Qt6Multimedia.dll"), Qt::CaseInsensitive) == 0
+        && pluginPath.compare(package + QStringLiteral("/plugins/multimedia/ffmpegmediaplugin.dll"), Qt::CaseInsensitive) == 0;
     const bool distributable = !license.isEmpty() && !license.contains(QStringLiteral("nonfree"), Qt::CaseInsensitive)
         && !license.contains(QStringLiteral("unredistributable"), Qt::CaseInsensitive) && !configuration.contains(QStringLiteral("--enable-nonfree"));
     const bool invalid = mode == QStringLiteral("invalid");
@@ -140,6 +164,9 @@ int main(int argc, char **argv)
                              {QStringLiteral("seekObserved"), seekObserved},
                              {QStringLiteral("codecPath"), codecPath},
                              {QStringLiteral("runtimePath"), runtimePath},
+                             {QStringLiteral("qtCorePath"), corePath},
+                             {QStringLiteral("qtMultimediaPath"), multimediaPath},
+                             {QStringLiteral("mediaPluginPath"), pluginPath},
                              {QStringLiteral("license"), license}};
     QTextStream(stdout) << QJsonDocument(result).toJson(QJsonDocument::Compact) << Qt::endl;
     return passed ? 0 : 1;
